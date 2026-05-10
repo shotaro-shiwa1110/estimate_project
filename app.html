@@ -1,0 +1,860 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>見積もりアシスタント</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --primary: #4f6ef7; --primary-dark: #3a56d4;
+  --success: #22c55e; --danger: #ef4444;
+  --bg: #f4f6fb; --sidebar: #1e2537; --sidebar-text: #a0aec0;
+  --card: #fff; --border: #e2e8f0; --text: #1a202c; --text-muted: #718096;
+  --radius: 10px; --shadow: 0 1px 6px rgba(0,0,0,.08);
+}
+body { font-family: 'Helvetica Neue',Arial,'Hiragino Kaku Gothic ProN',Meiryo,sans-serif; background:var(--bg); color:var(--text); font-size:14px; }
+#app { display:flex; min-height:100vh; }
+
+/* Sidebar */
+.sidebar { width:200px; background:var(--sidebar); color:var(--sidebar-text); display:flex; flex-direction:column; padding:24px 0; flex-shrink:0; position:sticky; top:0; height:100vh; }
+.logo { padding:0 20px 24px; font-size:16px; font-weight:700; color:#fff; line-height:1.4; border-bottom:1px solid rgba(255,255,255,.08); margin-bottom:12px; }
+.nav-menu { list-style:none; }
+.nav-menu a { display:block; padding:10px 20px; color:var(--sidebar-text); text-decoration:none; border-radius:0 6px 6px 0; margin-right:8px; transition:all .15s; font-size:13px; cursor:pointer; }
+.nav-menu a:hover, .nav-menu a.active { background:rgba(255,255,255,.08); color:#fff; }
+
+/* Content */
+.content { flex:1; padding:32px; overflow-y:auto; }
+h1 { font-size:22px; font-weight:700; margin-bottom:20px; }
+h2 { font-size:15px; font-weight:600; margin-bottom:14px; }
+.page { display:none; }
+.page.active { display:block; }
+.page-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:20px; }
+.page-header h1 { margin:0; }
+
+/* Cards */
+.card { background:var(--card); border-radius:var(--radius); padding:20px; margin-bottom:16px; box-shadow:var(--shadow); border:1px solid var(--border); }
+
+/* Forms */
+.form-row { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+.form-row-3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:14px; }
+.form-group { display:flex; flex-direction:column; gap:6px; margin-bottom:12px; }
+label { font-size:12px; font-weight:600; color:var(--text-muted); text-transform:uppercase; letter-spacing:.5px; }
+input[type=text],input[type=number],select,textarea { border:1px solid var(--border); border-radius:6px; padding:8px 10px; font-size:14px; font-family:inherit; width:100%; outline:none; background:#fafafa; color:var(--text); transition:border-color .15s; }
+input:focus,select:focus,textarea:focus { border-color:var(--primary); background:#fff; }
+textarea { resize:vertical; }
+
+/* Buttons */
+.btn { display:inline-flex; align-items:center; gap:6px; padding:9px 16px; border:none; border-radius:6px; font-size:13px; font-weight:600; cursor:pointer; transition:all .15s; font-family:inherit; }
+.btn-primary { background:var(--primary); color:#fff; }
+.btn-primary:hover { background:var(--primary-dark); }
+.btn-secondary { background:#f1f5f9; color:var(--text); border:1px solid var(--border); }
+.btn-secondary:hover { background:#e2e8f0; }
+.btn-success { background:var(--success); color:#fff; }
+.btn-danger { background:var(--danger); color:#fff; }
+.btn-sm { padding:5px 10px; font-size:12px; }
+.btn-link { background:none; border:none; color:var(--primary); font-size:13px; cursor:pointer; padding:0; text-decoration:underline; font-family:inherit; }
+
+/* Item table */
+.items-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; font-size:12px; color:var(--text-muted); }
+.item-row { display:grid; grid-template-columns:2fr 3fr 90px 80px 120px 110px 32px; gap:6px; align-items:start; padding:8px 0; border-bottom:1px solid var(--border); }
+.item-row:last-child { border-bottom:none; }
+.col-label { font-size:11px; color:var(--text-muted); margin-bottom:3px; font-weight:500; }
+.item-delete { padding-top:22px; background:none; border:none; color:var(--danger); cursor:pointer; font-size:17px; }
+.item-subtotal { padding-top:22px; font-weight:700; text-align:right; }
+
+.totals { margin-top:12px; border-top:2px solid var(--border); padding-top:10px; }
+.total-row { display:flex; justify-content:flex-end; align-items:baseline; gap:20px; padding:4px 0; }
+.total-row .label { color:var(--text-muted); font-size:13px; }
+.total-row .amount { font-size:18px; font-weight:700; color:var(--primary); min-width:130px; text-align:right; }
+.total-row.tax .amount { font-size:14px; color:var(--text-muted); }
+.total-row.grand { border-top:2px solid var(--primary); padding-top:8px; margin-top:4px; }
+.total-row.grand .amount { font-size:26px; font-weight:800; }
+
+/* Template picker */
+.template-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:8px; margin-bottom:14px; }
+.tmpl-btn { background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:10px 12px; cursor:pointer; text-align:left; transition:all .15s; }
+.tmpl-btn:hover { border-color:var(--primary); background:#eef1ff; }
+.tmpl-name { font-size:13px; font-weight:600; margin-bottom:2px; }
+.tmpl-price { font-size:12px; color:var(--text-muted); }
+
+/* Message box */
+.message-box { position:relative; }
+.copy-btn { position:absolute; top:8px; right:8px; }
+
+/* Estimates list */
+.est-row { background:var(--card); border:1px solid var(--border); border-radius:var(--radius); padding:14px 18px; margin-bottom:8px; display:flex; align-items:center; gap:14px; cursor:pointer; transition:box-shadow .15s; }
+.est-row:hover { box-shadow:0 4px 12px rgba(0,0,0,.1); }
+.est-title { font-weight:600; flex:1; }
+.est-client { color:var(--text-muted); font-size:13px; min-width:120px; }
+.est-total { font-weight:700; color:var(--primary); font-size:15px; min-width:110px; text-align:right; }
+.est-date { color:var(--text-muted); font-size:12px; min-width:80px; text-align:right; }
+.badge { font-size:11px; font-weight:600; padding:2px 8px; border-radius:20px; }
+.badge-draft { background:#fef9c3; color:#854d0e; }
+.badge-sent { background:#dcfce7; color:#166534; }
+
+/* Clients */
+.client-row { background:var(--card); border:1px solid var(--border); border-radius:var(--radius); padding:16px 18px; margin-bottom:10px; }
+.client-header { display:flex; align-items:center; gap:10px; margin-bottom:8px; }
+.client-name-text { font-weight:600; font-size:15px; flex:1; }
+.pricing-row { display:flex; align-items:center; gap:8px; padding:5px 0; border-bottom:1px solid var(--border); font-size:13px; }
+.pricing-row:last-child { border-bottom:none; }
+.pricing-name { flex:1; }
+.pricing-price { font-weight:600; min-width:90px; text-align:right; }
+
+/* Modal */
+.overlay { position:fixed; inset:0; background:rgba(0,0,0,.45); display:flex; align-items:center; justify-content:center; z-index:100; }
+.modal { background:var(--card); border-radius:12px; padding:28px; width:520px; max-height:90vh; overflow-y:auto; }
+.modal-wide { width:780px; }
+.modal h2 { margin-bottom:18px; }
+.modal-hd { display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; }
+.modal-hd h2 { margin:0; }
+.modal-ft { display:flex; justify-content:flex-end; gap:10px; margin-top:18px; }
+.btn-close { background:none; border:none; font-size:20px; cursor:pointer; color:var(--text-muted); }
+
+/* Detail table */
+.detail-tbl { width:100%; border-collapse:collapse; margin-bottom:14px; font-size:13px; }
+.detail-tbl th { text-align:left; font-size:11px; color:var(--text-muted); padding:6px 8px; border-bottom:2px solid var(--border); }
+.detail-tbl td { padding:7px 8px; border-bottom:1px solid var(--border); }
+.detail-tbl td.num { text-align:right; font-weight:600; }
+.detail-msg { background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:14px; font-size:13px; line-height:1.75; white-space:pre-wrap; margin:10px 0; }
+
+/* Toast */
+#toast { position:fixed; bottom:24px; right:24px; z-index:300; display:flex; flex-direction:column; gap:8px; }
+.toast { background:#1a202c; color:#fff; padding:11px 16px; border-radius:8px; font-size:13px; animation:slideIn .2s; box-shadow:0 4px 12px rgba(0,0,0,.2); }
+.toast.ok { background:var(--success); }
+.toast.err { background:var(--danger); }
+@keyframes slideIn { from{transform:translateX(40px);opacity:0} to{transform:translateX(0);opacity:1} }
+
+/* Section divider */
+.section-label { font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:.6px; margin:18px 0 8px; }
+
+.empty { color:var(--text-muted); padding:24px; text-align:center; }
+</style>
+</head>
+<body>
+<div id="app">
+  <nav class="sidebar">
+    <div class="logo">見積もり<br>アシスタント</div>
+    <ul class="nav-menu">
+      <li><a data-page="new" class="active">✏️ 新規見積もり</a></li>
+      <li><a data-page="list">📋 見積もり一覧</a></li>
+      <li><a data-page="clients">👥 クライアント</a></li>
+      <li><a data-page="templates">⚙️ 作業テンプレート</a></li>
+    </ul>
+  </nav>
+
+  <main class="content">
+
+    <!-- 新規見積もり -->
+    <section id="page-new" class="page active">
+      <h1>新規見積もり作成</h1>
+
+      <div class="card">
+        <div class="form-row">
+          <div class="form-group">
+            <label>クライアント</label>
+            <select id="new-client"></select>
+          </div>
+          <div class="form-group">
+            <label>タイトル</label>
+            <input type="text" id="new-title" placeholder="例: コーポレートサイトリニューアル">
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>テンプレートから追加</h2>
+        <div class="template-grid" id="template-grid"></div>
+        <button class="btn btn-secondary btn-sm" id="show-all-templates">すべてのテンプレートを表示</button>
+      </div>
+
+      <div class="card">
+        <div class="items-header">
+          <h2 style="margin:0">見積もり項目</h2>
+          <button class="btn btn-sm btn-secondary" id="add-blank-btn">＋ 空白行を追加</button>
+        </div>
+        <div id="item-rows"></div>
+        <div class="totals">
+          <div class="total-row tax"><span class="label">小計（税別）</span><span class="amount" id="subtotal">¥0</span></div>
+          <div class="total-row tax"><span class="label">消費税（10%）</span><span class="amount" id="tax-amount">¥0</span></div>
+          <div class="total-row grand"><span class="label" style="font-weight:700">合計（税込）</span><span class="amount" id="grand-total">¥0</span></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>クライアントへのメッセージ</h2>
+        <div class="form-group">
+          <label>冒頭の一言（任意）</label>
+          <input type="text" id="msg-intro" placeholder="例: いつもお世話になっております。">
+        </div>
+        <div class="message-box">
+          <textarea id="client-message" rows="9" placeholder="「メッセージを生成」を押すと自動で作成されます"></textarea>
+          <button class="btn btn-sm btn-secondary copy-btn" onclick="copyMsg()">コピー</button>
+        </div>
+        <div style="display:flex;gap:10px;margin-top:10px">
+          <button class="btn btn-secondary" id="gen-msg-btn">📝 メッセージを生成</button>
+        </div>
+      </div>
+
+      <div style="display:flex;justify-content:center;padding:8px 0 24px">
+        <button class="btn btn-success" style="font-size:15px;padding:13px 32px" id="save-btn">見積もりを保存する</button>
+      </div>
+    </section>
+
+    <!-- 一覧 -->
+    <section id="page-list" class="page">
+      <div class="page-header">
+        <h1>見積もり一覧</h1>
+        <select id="filter-client" style="width:180px"></select>
+      </div>
+      <div id="est-list"></div>
+    </section>
+
+    <!-- クライアント -->
+    <section id="page-clients" class="page">
+      <div class="page-header">
+        <h1>クライアント管理</h1>
+        <button class="btn btn-primary" id="new-client-btn">＋ 新規クライアント</button>
+      </div>
+      <div id="clients-list"></div>
+    </section>
+
+    <!-- テンプレート -->
+    <section id="page-templates" class="page">
+      <div class="page-header">
+        <h1>作業テンプレート管理</h1>
+        <button class="btn btn-primary" id="new-tmpl-btn">＋ 新規テンプレート</button>
+      </div>
+      <p style="color:var(--text-muted);margin-bottom:16px;font-size:13px">よく使う作業項目と目安単価を登録しておくと、見積もり作成時にワンクリックで追加できます。</p>
+      <div id="tmpl-list"></div>
+    </section>
+
+  </main>
+</div>
+
+<!-- モーダル: クライアント -->
+<div class="overlay" id="client-modal" style="display:none">
+  <div class="modal">
+    <h2 id="client-modal-title">クライアントを追加</h2>
+    <div class="form-group"><label>クライアント名</label><input type="text" id="cm-name" placeholder="株式会社〇〇"></div>
+    <div class="form-group"><label>メモ（担当者名など）</label><textarea id="cm-notes" rows="3"></textarea></div>
+    <div class="section-label">このクライアントの単価設定</div>
+    <div id="cm-pricing-list"></div>
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <input type="text" id="cm-pname" placeholder="作業名" style="flex:1">
+      <input type="number" id="cm-pprice" placeholder="単価（円）" style="width:120px">
+      <button class="btn btn-sm btn-primary" id="cm-add-price-btn">追加</button>
+    </div>
+    <div class="modal-ft">
+      <button class="btn btn-secondary" id="cm-cancel">キャンセル</button>
+      <button class="btn btn-primary" id="cm-save">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- モーダル: テンプレート -->
+<div class="overlay" id="tmpl-modal" style="display:none">
+  <div class="modal">
+    <h2 id="tmpl-modal-title">テンプレートを追加</h2>
+    <div class="form-row">
+      <div class="form-group"><label>作業名</label><input type="text" id="tm-name" placeholder="例: LP コーディング"></div>
+      <div class="form-group"><label>カテゴリ</label>
+        <select id="tm-cat">
+          <option>デザイン</option><option>コーディング</option><option>WordPress</option>
+          <option>JavaScript</option><option>修正・調整</option><option>その他</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>標準単価（円）</label><input type="number" id="tm-price" placeholder="20000" step="500"></div>
+      <div class="form-group"><label>単位</label>
+        <select id="tm-unit"><option>式</option><option>ページ</option><option>時間</option><option>個</option><option>枚</option></select>
+      </div>
+    </div>
+    <div class="form-group"><label>説明（見積もり詳細欄に入る）</label><input type="text" id="tm-desc" placeholder="例: PCサイトのHTML/CSSコーディング"></div>
+    <div class="modal-ft">
+      <button class="btn btn-secondary" id="tm-cancel">キャンセル</button>
+      <button class="btn btn-primary" id="tm-save">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- モーダル: テンプレート全一覧 -->
+<div class="overlay" id="all-tmpl-modal" style="display:none">
+  <div class="modal modal-wide">
+    <div class="modal-hd">
+      <h2>テンプレートから追加</h2>
+      <button class="btn-close" onclick="closeModal('all-tmpl-modal')">✕</button>
+    </div>
+    <div id="all-tmpl-grid" class="template-grid"></div>
+  </div>
+</div>
+
+<!-- モーダル: 見積もり詳細 -->
+<div class="overlay" id="est-modal" style="display:none">
+  <div class="modal modal-wide">
+    <div class="modal-hd">
+      <h2 id="est-modal-title"></h2>
+      <button class="btn-close" onclick="closeModal('est-modal')">✕</button>
+    </div>
+    <div id="est-modal-body"></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ── Storage ────────────────────────────────────────────────────────────────
+const DB = {
+  load(k, def) { try { return JSON.parse(localStorage.getItem(k)) ?? def; } catch { return def; } },
+  save(k, v) { localStorage.setItem(k, JSON.stringify(v)); },
+};
+
+let clients   = DB.load('clients', []);
+let templates = DB.load('templates', defaultTemplates());
+let estimates = DB.load('estimates', []);
+
+function saveClients()   { DB.save('clients', clients); }
+function saveTemplates() { DB.save('templates', templates); }
+function saveEstimates() { DB.save('estimates', estimates); }
+
+function nextId(arr) { return arr.length ? Math.max(...arr.map(x => x.id)) + 1 : 1; }
+
+function defaultTemplates() {
+  return [
+    { id:1, name:'トップページ デザイン',     cat:'デザイン',    price:50000, unit:'式', desc:'ファーストビュー含むトップページのビジュアルデザイン' },
+    { id:2, name:'下層ページ デザイン',       cat:'デザイン',    price:25000, unit:'ページ', desc:'会社概要・サービス等の下層ページデザイン' },
+    { id:3, name:'バナー作成',               cat:'デザイン',    price:8000,  unit:'枚', desc:'Webバナー画像の作成' },
+    { id:4, name:'LP コーディング',          cat:'コーディング', price:30000, unit:'式', desc:'ランディングページのHTML/CSSコーディング' },
+    { id:5, name:'下層ページ コーディング',   cat:'コーディング', price:15000, unit:'ページ', desc:'デザインデータからのHTML/CSSコーディング' },
+    { id:6, name:'レスポンシブ対応',          cat:'コーディング', price:10000, unit:'ページ', desc:'スマートフォン・タブレット対応' },
+    { id:7, name:'WordPress 組み込み',       cat:'WordPress',   price:20000, unit:'ページ', desc:'静的HTMLをWordPressテーマに組み込み' },
+    { id:8, name:'WordPress カスタマイズ',   cat:'WordPress',   price:40000, unit:'式', desc:'既存WordPressサイトへの機能追加・カスタマイズ' },
+    { id:9, name:'お問い合わせフォーム実装',  cat:'JavaScript',  price:20000, unit:'式', desc:'バリデーション・メール送信付きフォームの実装' },
+    { id:10,name:'スライダー/アニメーション', cat:'JavaScript',  price:15000, unit:'式', desc:'JS/CSSを使ったアニメーション実装' },
+    { id:11,name:'テキスト・画像修正',        cat:'修正・調整',  price:5000,  unit:'式', desc:'既存サイトのテキスト変更・画像差し替え' },
+    { id:12,name:'軽微な修正対応',           cat:'修正・調整',  price:3000,  unit:'式', desc:'細かいレイアウト・スタイル調整' },
+  ];
+}
+
+// ── Utils ──────────────────────────────────────────────────────────────────
+function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function fmt(n) { return '¥'+Number(n||0).toLocaleString('ja-JP'); }
+function today() { return new Date().toLocaleDateString('ja-JP', {year:'numeric',month:'2-digit',day:'2-digit'}).replace(/\//g,'-'); }
+function closeModal(id) { document.getElementById(id).style.display='none'; }
+
+function toast(msg, type='') {
+  const el = document.createElement('div');
+  el.className = 'toast ' + type;
+  el.textContent = msg;
+  document.getElementById('toast').appendChild(el);
+  setTimeout(() => el.remove(), 2800);
+}
+
+// ── Navigation ─────────────────────────────────────────────────────────────
+document.querySelectorAll('.nav-menu a').forEach(a => {
+  a.addEventListener('click', () => navigate(a.dataset.page));
+});
+
+function navigate(page) {
+  document.querySelectorAll('.nav-menu a').forEach(a => a.classList.toggle('active', a.dataset.page === page));
+  document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === 'page-'+page));
+  if (page==='list')      renderEstList();
+  if (page==='clients')   renderClients();
+  if (page==='templates') renderTemplateList();
+}
+
+// ── Client selects ─────────────────────────────────────────────────────────
+function refreshClientSelects() {
+  ['new-client','filter-client'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const val = el.value;
+    el.innerHTML = (id==='filter-client' ? '<option value="">全クライアント</option>' : '<option value="">-- 選択 --</option>');
+    clients.forEach(c => {
+      const o = document.createElement('option');
+      o.value = c.id; o.textContent = c.name;
+      el.appendChild(o);
+    });
+    if (val) el.value = val;
+  });
+}
+
+// ── Templates ─────────────────────────────────────────────────────────────
+function renderTemplateGrid(containerId, limit) {
+  const el = document.getElementById(containerId);
+  const list = limit ? templates.slice(0, limit) : templates;
+  el.innerHTML = list.map(t => `
+    <button class="tmpl-btn" onclick="addFromTemplate(${t.id})">
+      <div class="tmpl-name">${esc(t.name)}</div>
+      <div class="tmpl-price">${fmt(t.price)} / ${esc(t.unit)}</div>
+    </button>
+  `).join('');
+}
+
+document.getElementById('show-all-templates').addEventListener('click', () => {
+  renderTemplateGrid('all-tmpl-grid', 0);
+  document.getElementById('all-tmpl-modal').style.display = 'flex';
+});
+
+function addFromTemplate(id) {
+  const t = templates.find(t => t.id === id);
+  if (!t) return;
+
+  // クライアント別単価があれば優先
+  const cid = parseInt(document.getElementById('new-client').value);
+  const client = clients.find(c => c.id === cid);
+  const customPrice = client?.pricing?.find(p => p.name === t.name)?.price;
+
+  currentItems.push({
+    name: t.name,
+    desc: t.desc || '',
+    qty: 1,
+    unit: t.unit,
+    price: customPrice ?? t.price,
+    total: customPrice ?? t.price,
+  });
+  renderItemRows();
+  closeModal('all-tmpl-modal');
+}
+
+function renderTemplateList() {
+  const el = document.getElementById('tmpl-list');
+  if (!templates.length) { el.innerHTML = '<div class="empty">テンプレートがありません</div>'; return; }
+  const cats = [...new Set(templates.map(t => t.cat))];
+  el.innerHTML = cats.map(cat => `
+    <div class="section-label">${esc(cat)}</div>
+    ${templates.filter(t=>t.cat===cat).map(t => `
+      <div class="card" style="margin-bottom:8px;display:flex;align-items:center;gap:12px;padding:12px 16px">
+        <div style="flex:1">
+          <div style="font-weight:600">${esc(t.name)}</div>
+          <div style="font-size:12px;color:var(--text-muted)">${esc(t.desc)}</div>
+        </div>
+        <div style="font-weight:700;min-width:110px;text-align:right">${fmt(t.price)} / ${esc(t.unit)}</div>
+        <button class="btn btn-sm btn-secondary" onclick="openTmplModal(${t.id})">編集</button>
+        <button class="btn btn-sm btn-danger" onclick="deleteTmpl(${t.id})">削除</button>
+      </div>
+    `).join('')}
+  `).join('');
+}
+
+let editingTmplId = null;
+
+document.getElementById('new-tmpl-btn').addEventListener('click', () => openTmplModal(null));
+
+function openTmplModal(id) {
+  editingTmplId = id;
+  const t = id ? templates.find(t=>t.id===id) : null;
+  document.getElementById('tmpl-modal-title').textContent = id ? 'テンプレートを編集' : 'テンプレートを追加';
+  document.getElementById('tm-name').value  = t?.name  || '';
+  document.getElementById('tm-price').value = t?.price || '';
+  document.getElementById('tm-unit').value  = t?.unit  || '式';
+  document.getElementById('tm-desc').value  = t?.desc  || '';
+  document.getElementById('tm-cat').value   = t?.cat   || 'その他';
+  document.getElementById('tmpl-modal').style.display = 'flex';
+}
+
+document.getElementById('tm-cancel').addEventListener('click', () => closeModal('tmpl-modal'));
+
+document.getElementById('tm-save').addEventListener('click', () => {
+  const name  = document.getElementById('tm-name').value.trim();
+  const price = parseInt(document.getElementById('tm-price').value) || 0;
+  if (!name) { toast('作業名を入力してください', 'err'); return; }
+  const obj = {
+    name, price, cat: document.getElementById('tm-cat').value,
+    unit: document.getElementById('tm-unit').value,
+    desc: document.getElementById('tm-desc').value.trim(),
+  };
+  if (editingTmplId) {
+    const i = templates.findIndex(t=>t.id===editingTmplId);
+    templates[i] = { ...templates[i], ...obj };
+  } else {
+    templates.push({ id: nextId(templates), ...obj });
+  }
+  saveTemplates();
+  closeModal('tmpl-modal');
+  renderTemplateGrid('template-grid', 8);
+  renderTemplateList();
+  toast('保存しました', 'ok');
+});
+
+function deleteTmpl(id) {
+  if (!confirm('削除しますか？')) return;
+  templates = templates.filter(t=>t.id!==id);
+  saveTemplates();
+  renderTemplateList();
+  renderTemplateGrid('template-grid', 8);
+  toast('削除しました');
+}
+
+// ── Estimate items ─────────────────────────────────────────────────────────
+let currentItems = [];
+
+document.getElementById('add-blank-btn').addEventListener('click', () => {
+  currentItems.push({ name:'', desc:'', qty:1, unit:'式', price:0, total:0 });
+  renderItemRows();
+});
+
+function renderItemRows() {
+  const el = document.getElementById('item-rows');
+  if (!currentItems.length) {
+    el.innerHTML = '<div class="empty" style="padding:14px">上のテンプレートから追加するか「空白行を追加」を押してください</div>';
+    updateTotals();
+    return;
+  }
+  el.innerHTML = currentItems.map((item, i) => `
+    <div class="item-row" id="item-${i}">
+      <div>
+        <div class="col-label">作業名</div>
+        <input type="text" value="${esc(item.name)}" oninput="setItem(${i},'name',this.value)">
+      </div>
+      <div>
+        <div class="col-label">詳細説明</div>
+        <input type="text" value="${esc(item.desc)}" oninput="setItem(${i},'desc',this.value)">
+      </div>
+      <div>
+        <div class="col-label">数量</div>
+        <input type="number" value="${item.qty}" min="0.5" step="0.5" oninput="setItem(${i},'qty',parseFloat(this.value)||1)">
+      </div>
+      <div>
+        <div class="col-label">単位</div>
+        <select onchange="setItem(${i},'unit',this.value)">
+          ${['式','ページ','時間','個','枚'].map(u=>`<option${item.unit===u?' selected':''}>${u}</option>`).join('')}
+        </select>
+      </div>
+      <div>
+        <div class="col-label">単価（円）</div>
+        <input type="number" value="${item.price}" step="500" oninput="setItem(${i},'price',parseInt(this.value)||0)">
+      </div>
+      <div class="item-subtotal" id="sub-${i}">${fmt(item.total)}</div>
+      <button class="item-delete" onclick="removeItem(${i})" title="削除">✕</button>
+    </div>
+  `).join('');
+  updateTotals();
+}
+
+function setItem(i, key, val) {
+  currentItems[i][key] = val;
+  if (key === 'price' || key === 'qty') {
+    currentItems[i].total = Math.round((currentItems[i].price||0) * (currentItems[i].qty||1));
+    const el = document.getElementById(`sub-${i}`);
+    if (el) el.textContent = fmt(currentItems[i].total);
+  }
+  updateTotals();
+}
+
+function removeItem(i) {
+  currentItems.splice(i, 1);
+  renderItemRows();
+}
+
+function updateTotals() {
+  const sub = currentItems.reduce((s, x) => s + (x.total||0), 0);
+  const tax = Math.round(sub * 0.1);
+  document.getElementById('subtotal').textContent    = fmt(sub);
+  document.getElementById('tax-amount').textContent  = fmt(tax);
+  document.getElementById('grand-total').textContent = fmt(sub + tax);
+}
+
+// ── Message generation ─────────────────────────────────────────────────────
+document.getElementById('gen-msg-btn').addEventListener('click', generateMessage);
+
+function generateMessage() {
+  if (!currentItems.length) { toast('先に作業項目を追加してください', 'err'); return; }
+  const cid    = parseInt(document.getElementById('new-client').value);
+  const client = clients.find(c => c.id === cid);
+  const cname  = client?.name || 'クライアント';
+  const intro  = document.getElementById('msg-intro').value.trim();
+  const sub    = currentItems.reduce((s, x) => s + (x.total||0), 0);
+  const tax    = Math.round(sub * 0.1);
+  const grand  = sub + tax;
+
+  const lines = currentItems.map(x =>
+    `・${x.name}${x.qty !== 1 ? `（${x.qty}${x.unit}）` : ''}: ${fmt(x.total)}`
+  ).join('\n');
+
+  const msg = [
+    intro || 'いつもお世話になっております。',
+    '',
+    '今回の作業について、下記の通りお見積もりをご提示いたします。',
+    '',
+    '【作業内容・金額】',
+    lines,
+    '',
+    `小計: ${fmt(sub)}（税別）`,
+    `消費税（10%）: ${fmt(tax)}`,
+    `合計: ${fmt(grand)}（税込）`,
+    '',
+    'ご不明な点やご調整のご希望がございましたら、お気軽にお申し付けください。',
+    'どうぞよろしくお願いいたします。',
+  ].join('\n');
+
+  document.getElementById('client-message').value = msg;
+  toast('メッセージを生成しました', 'ok');
+}
+
+function copyMsg() {
+  const msg = document.getElementById('client-message').value;
+  if (!msg) { toast('メッセージがありません', 'err'); return; }
+  navigator.clipboard.writeText(msg).then(() => toast('コピーしました', 'ok'));
+}
+
+// ── Save estimate ──────────────────────────────────────────────────────────
+document.getElementById('save-btn').addEventListener('click', () => {
+  const title = document.getElementById('new-title').value.trim();
+  if (!title) { toast('タイトルを入力してください', 'err'); return; }
+  if (!currentItems.length) { toast('作業項目がありません', 'err'); return; }
+  const cid  = parseInt(document.getElementById('new-client').value) || null;
+  const sub  = currentItems.reduce((s,x) => s+(x.total||0), 0);
+  const est  = {
+    id: nextId(estimates),
+    title,
+    clientId: cid,
+    items: JSON.parse(JSON.stringify(currentItems)),
+    total: sub,
+    message: document.getElementById('client-message').value,
+    status: 'draft',
+    date: today(),
+  };
+  estimates.unshift(est);
+  saveEstimates();
+
+  // クライアント単価の自動学習
+  if (cid) {
+    const ci = clients.findIndex(c => c.id === cid);
+    if (ci >= 0) {
+      currentItems.forEach(item => {
+        if (!item.name || !item.price) return;
+        const px = clients[ci].pricing || [];
+        const pi = px.findIndex(p => p.name === item.name);
+        if (pi >= 0) px[pi].price = item.price;
+        else px.push({ name: item.name, price: item.price });
+        clients[ci].pricing = px;
+      });
+      saveClients();
+    }
+  }
+
+  toast('保存しました', 'ok');
+  resetNewForm();
+  navigate('list');
+});
+
+function resetNewForm() {
+  document.getElementById('new-title').value = '';
+  document.getElementById('new-client').value = '';
+  document.getElementById('msg-intro').value = '';
+  document.getElementById('client-message').value = '';
+  currentItems = [];
+  renderItemRows();
+}
+
+// ── Estimates list ─────────────────────────────────────────────────────────
+document.getElementById('filter-client').addEventListener('change', renderEstList);
+
+function renderEstList() {
+  const fid = parseInt(document.getElementById('filter-client').value) || null;
+  const list = fid ? estimates.filter(e => e.clientId === fid) : estimates;
+  const el   = document.getElementById('est-list');
+  if (!list.length) { el.innerHTML = '<div class="empty">見積もりがありません</div>'; return; }
+  el.innerHTML = list.map(e => {
+    const cname = clients.find(c => c.id === e.clientId)?.name || '—';
+    return `
+      <div class="est-row" onclick="openEstModal(${e.id})">
+        <span class="badge badge-${e.status}">${e.status==='sent'?'送付済':'下書き'}</span>
+        <span class="est-title">${esc(e.title)}</span>
+        <span class="est-client">${esc(cname)}</span>
+        <span class="est-total">${fmt(e.total)}</span>
+        <span class="est-date">${e.date||''}</span>
+      </div>`;
+  }).join('');
+}
+
+function openEstModal(id) {
+  const e = estimates.find(e => e.id === id);
+  if (!e) return;
+  const cname = clients.find(c => c.id === e.clientId)?.name || '—';
+  const tax   = Math.round(e.total * 0.1);
+  document.getElementById('est-modal-title').textContent = e.title;
+
+  const rows = e.items.map(x => `
+    <tr>
+      <td>${esc(x.name)}</td>
+      <td style="color:var(--text-muted)">${esc(x.desc)}</td>
+      <td>${x.qty}${esc(x.unit)}</td>
+      <td class="num">${fmt(x.price)}</td>
+      <td class="num">${fmt(x.total)}</td>
+    </tr>`).join('');
+
+  document.getElementById('est-modal-body').innerHTML = `
+    <p style="color:var(--text-muted);font-size:13px;margin-bottom:12px">
+      クライアント: <strong>${esc(cname)}</strong> &nbsp;|&nbsp; ${e.date}
+      &nbsp;|&nbsp; <span class="badge badge-${e.status}">${e.status==='sent'?'送付済':'下書き'}</span>
+    </p>
+    <table class="detail-tbl">
+      <thead><tr><th>作業名</th><th>詳細</th><th>数量</th><th>単価</th><th>小計</th></tr></thead>
+      <tbody>${rows}</tbody>
+      <tfoot>
+        <tr><td colspan="4" style="text-align:right;color:var(--text-muted)">小計（税別）</td><td class="num">${fmt(e.total)}</td></tr>
+        <tr><td colspan="4" style="text-align:right;color:var(--text-muted)">消費税（10%）</td><td class="num" style="color:var(--text-muted)">${fmt(tax)}</td></tr>
+        <tr><td colspan="4" style="text-align:right;font-weight:700">合計（税込）</td><td class="num" style="font-size:16px;color:var(--primary)">${fmt(e.total+tax)}</td></tr>
+      </tfoot>
+    </table>
+    ${e.message ? `
+      <div style="margin-bottom:6px;font-size:12px;color:var(--text-muted);font-weight:600">クライアントへのメッセージ</div>
+      <div class="detail-msg">${esc(e.message)}</div>
+      <button class="btn btn-sm btn-secondary" onclick="navigator.clipboard.writeText(${JSON.stringify(e.message)}).then(()=>toast('コピーしました','ok'))">メッセージをコピー</button>
+    ` : ''}
+    ${e.status !== 'sent' ? `
+      <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--border)">
+        <button class="btn btn-success" onclick="markSent(${e.id})">✅ 送付済みとして記録</button>
+      </div>
+    ` : ''}
+    <div style="display:flex;gap:10px;margin-top:12px">
+      <button class="btn btn-secondary btn-sm" onclick="cloneEst(${e.id})">この見積もりをコピーして新規作成</button>
+      <button class="btn btn-danger btn-sm" onclick="deleteEst(${e.id})">削除</button>
+    </div>
+  `;
+  document.getElementById('est-modal').style.display = 'flex';
+}
+
+function markSent(id) {
+  const e = estimates.find(e => e.id === id);
+  if (e) { e.status = 'sent'; saveEstimates(); }
+  closeModal('est-modal');
+  renderEstList();
+  toast('送付済みとして記録しました', 'ok');
+}
+
+function deleteEst(id) {
+  if (!confirm('削除しますか？')) return;
+  estimates = estimates.filter(e => e.id !== id);
+  saveEstimates();
+  closeModal('est-modal');
+  renderEstList();
+  toast('削除しました');
+}
+
+function cloneEst(id) {
+  const e = estimates.find(e => e.id === id);
+  if (!e) return;
+  closeModal('est-modal');
+  navigate('new');
+  document.getElementById('new-title').value = e.title + '（コピー）';
+  if (e.clientId) document.getElementById('new-client').value = e.clientId;
+  document.getElementById('client-message').value = e.message || '';
+  currentItems = JSON.parse(JSON.stringify(e.items));
+  renderItemRows();
+}
+
+// ── Clients ────────────────────────────────────────────────────────────────
+function renderClients() {
+  const el = document.getElementById('clients-list');
+  if (!clients.length) { el.innerHTML = '<div class="empty">クライアントがいません</div>'; return; }
+  el.innerHTML = clients.map(c => {
+    const pricing = c.pricing || [];
+    return `
+      <div class="client-row">
+        <div class="client-header">
+          <div class="client-name-text">${esc(c.name)}</div>
+          <button class="btn btn-sm btn-secondary" onclick="openClientModal(${c.id})">編集</button>
+          <button class="btn btn-sm btn-danger" onclick="deleteClient(${c.id})">削除</button>
+        </div>
+        ${c.notes ? `<div style="font-size:13px;color:var(--text-muted);margin-bottom:8px">${esc(c.notes)}</div>` : ''}
+        <div style="font-size:12px;color:var(--text-muted);margin-bottom:4px;font-weight:600">カスタム単価</div>
+        ${pricing.length
+          ? pricing.map(p=>`
+            <div class="pricing-row">
+              <span class="pricing-name">${esc(p.name)}</span>
+              <span class="pricing-price">${fmt(p.price)}</span>
+            </div>`).join('')
+          : '<div style="font-size:12px;color:var(--text-muted);padding:4px 0">設定なし（見積もり保存時に自動登録されます）</div>'}
+      </div>`;
+  }).join('');
+}
+
+let editingClientId = null;
+let modalPricing = [];
+
+document.getElementById('new-client-btn').addEventListener('click', () => openClientModal(null));
+
+function openClientModal(id) {
+  editingClientId = id;
+  const c = id ? clients.find(c=>c.id===id) : null;
+  document.getElementById('client-modal-title').textContent = id ? 'クライアントを編集' : 'クライアントを追加';
+  document.getElementById('cm-name').value  = c?.name  || '';
+  document.getElementById('cm-notes').value = c?.notes || '';
+  modalPricing = JSON.parse(JSON.stringify(c?.pricing || []));
+  document.getElementById('cm-pname').value  = '';
+  document.getElementById('cm-pprice').value = '';
+  renderModalPricing();
+  document.getElementById('client-modal').style.display = 'flex';
+}
+
+function renderModalPricing() {
+  document.getElementById('cm-pricing-list').innerHTML = modalPricing.length
+    ? modalPricing.map((p,i) => `
+        <div class="pricing-row">
+          <span class="pricing-name">${esc(p.name)}</span>
+          <span class="pricing-price">${fmt(p.price)}</span>
+          <button class="btn btn-sm" style="background:none;border:none;color:var(--danger);cursor:pointer" onclick="removeModalPricing(${i})">✕</button>
+        </div>`).join('')
+    : '<div style="font-size:12px;color:var(--text-muted);padding:4px 0">単価設定なし</div>';
+}
+
+function removeModalPricing(i) { modalPricing.splice(i,1); renderModalPricing(); }
+
+document.getElementById('cm-add-price-btn').addEventListener('click', () => {
+  const name  = document.getElementById('cm-pname').value.trim();
+  const price = parseInt(document.getElementById('cm-pprice').value) || 0;
+  if (!name || !price) { toast('作業名と単価を入力してください','err'); return; }
+  const xi = modalPricing.findIndex(p=>p.name===name);
+  if (xi>=0) modalPricing[xi].price = price; else modalPricing.push({name,price});
+  document.getElementById('cm-pname').value = '';
+  document.getElementById('cm-pprice').value = '';
+  renderModalPricing();
+});
+
+document.getElementById('cm-cancel').addEventListener('click', () => closeModal('client-modal'));
+
+document.getElementById('cm-save').addEventListener('click', () => {
+  const name = document.getElementById('cm-name').value.trim();
+  if (!name) { toast('クライアント名を入力してください','err'); return; }
+  const notes = document.getElementById('cm-notes').value;
+  if (editingClientId) {
+    const i = clients.findIndex(c=>c.id===editingClientId);
+    clients[i] = { ...clients[i], name, notes, pricing: modalPricing };
+  } else {
+    clients.push({ id: nextId(clients), name, notes, pricing: modalPricing });
+  }
+  saveClients();
+  closeModal('client-modal');
+  refreshClientSelects();
+  renderClients();
+  toast('保存しました','ok');
+});
+
+function deleteClient(id) {
+  if (!confirm('削除しますか？')) return;
+  clients = clients.filter(c=>c.id!==id);
+  saveClients();
+  refreshClientSelects();
+  renderClients();
+  toast('削除しました');
+}
+
+// Close on overlay click
+['client-modal','tmpl-modal','all-tmpl-modal','est-modal'].forEach(id => {
+  document.getElementById(id).addEventListener('click', function(e) {
+    if (e.target===this) closeModal(id);
+  });
+});
+
+// ── Init ───────────────────────────────────────────────────────────────────
+refreshClientSelects();
+renderTemplateGrid('template-grid', 8);
+renderItemRows();
+</script>
+</body>
+</html>
